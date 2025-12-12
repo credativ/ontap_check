@@ -511,7 +511,7 @@ class Volume(ONTAPResource):
 
   def probe(self):
     with HostConnection(self.hostname, username=self.username, password=self.password, verify=self.verify):
-      volumes = OVolume.get_collection(fields='svm,state,space.percent_used,space.physical_used_percent,space.snapshot,files')
+      volumes = OVolume.get_collection(fields='svm,state,space.percent_used,space.physical_used_percent,space.snapshot,space.logical_space.used_percent,files')
       for volume in volumes:
         if volume.state != 'online':
           continue
@@ -530,7 +530,8 @@ class Volume(ONTAPResource):
 
         if self.exclude != [''] and volume.name in self.exclude:
           continue
-
+        
+        yield nagiosplugin.Metric(f'Volume ({volume.name}) - Logical Space Used', volume.space.logical_space.used_percent, '%', context='volume')
         yield nagiosplugin.Metric(f'Volume ({volume.name}) - Space Used', volume.space.percent_used, '%', context='volume')
         yield nagiosplugin.Metric(f'Volume ({volume.name}) - Inodes Used', int(volume.files.used / volume.files.maximum), '%', context='volume')
         if not self.ignore:
