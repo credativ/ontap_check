@@ -189,6 +189,7 @@ optional arguments:
 #### volume check
 
 usage: `ontap_check.py volume [-h] [-w RANGE] [-c RANGE]
+                             [--logical-size-warning RANGE] [--logical-size-critical RANGE]
                              [--inode-warning RANGE] [--inode-critical RANGE]
                              [--snap-warning RANGE] [--snap-critical RANGE]
                              [--snap-ignore store_true] [-V VOLUME]
@@ -204,6 +205,10 @@ optional arguments:
                         return warning if space is outside RANGE
   -c RANGE, --size-critical RANGE
                         return critical if space is outside RANGE
+  --logical-size-warning RANGE
+                        return warning if logical space is outside RANGE
+  --logical-size-critical RANGE
+                        return critical if logical space is outside RANGE
   --inode-warning RANGE
                         return warning if inode is outside RANGE
   --inode-critical RANGE

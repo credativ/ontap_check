@@ -511,7 +511,7 @@ class Volume(ONTAPResource):
 
   def probe(self):
     with HostConnection(self.hostname, username=self.username, password=self.password, verify=self.verify):
-      volumes = OVolume.get_collection(fields='svm,state,space.percent_used,space.physical_used_percent,space.snapshot,files')
+      volumes = OVolume.get_collection(fields='svm,state,space.percent_used,space.physical_used_percent,space.snapshot,space.logical_space.used_percent,files')
       for volume in volumes:
         if volume.state != 'online':
           continue
@@ -530,29 +530,34 @@ class Volume(ONTAPResource):
 
         if self.exclude != [''] and volume.name in self.exclude:
           continue
-
+        
+        yield nagiosplugin.Metric(f'Volume ({volume.name}) - Logical Space Used', volume.space.logical_space.used_percent, '%', context='volume')
         yield nagiosplugin.Metric(f'Volume ({volume.name}) - Space Used', volume.space.percent_used, '%', context='volume')
         yield nagiosplugin.Metric(f'Volume ({volume.name}) - Inodes Used', int(volume.files.used / volume.files.maximum), '%', context='volume')
         if not self.ignore:
           yield nagiosplugin.Metric(f'Volume ({volume.name}) - Snap Space Used', volume.space.snapshot.space_used_percent, '%', context='volume')
 
 class VolumeScalarContext(NormalScalarContext):
-  def __init__(self, name, warning=None, critical=None, fmt_metric='{name} is {valueunit}', result_cls=nagiosplugin.Result, no_perf_data=False, inode_warning=None, inode_critical=None, snap_warning=None, snap_critical=None):
+  def __init__(self, name, warning=None, critical=None, logical_size_warning=None, logical_size_critical=None, fmt_metric='{name} is {valueunit}', result_cls=nagiosplugin.Result, no_perf_data=False, inode_warning=None, inode_critical=None, snap_warning=None, snap_critical=None):
     super().__init__(name, fmt_metric=fmt_metric, result_cls=result_cls, no_perf_data=no_perf_data)
     self.size_warning = nagiosplugin.Range(warning)
     self.size_critical = nagiosplugin.Range(critical)
+    self.logical_size_warning = nagiosplugin.Range(logical_size_warning)
+    self.logical_size_critical = nagiosplugin.Range(logical_size_critical)
     self.inode_warning = nagiosplugin.Range(inode_warning)
     self.inode_critical = nagiosplugin.Range(inode_critical)
     self.snap_warning = nagiosplugin.Range(snap_warning)
     self.snap_critical = nagiosplugin.Range(snap_critical)
 
   def evaluate(self, metric, resource):
-    # Check the more specific "Snap Space Used"
-    # before "Space Used" since they contain
-    # the same sub string in the metric name
+    # Check the more specific "Snap Space Used" and "Logical Space Used"
+    # before "Space Used" since they contain the same sub string in the metric name
     if 'Snap Space Used' in metric.name:
       self.warning = self.snap_warning
       self.critical = self.snap_critical
+    elif 'Logical Space Used' in metric.name:
+      self.warning = self.logical_size_warning
+      self.critical = self.logical_size_critical
     elif 'Space Used' in metric.name:
       self.warning = self.size_warning
       self.critical = self.size_critical
@@ -836,6 +841,10 @@ def main():
                     help='return warning if space is outside RANGE')
   subparser.add_argument('-c', '--size-critical', dest='size_critical', metavar='RANGE', default='',
                     help='return critical if space is outside RANGE')
+  subparser.add_argument('--logical-size-warning', dest='logical_size_warning', metavar='RANGE', default='',
+                    help='return warning if logicalspace is outside RANGE')
+  subparser.add_argument('--logical-size-critical', dest='logical_size_critical', metavar='RANGE', default='',
+                    help='return critical if logical space is outside RANGE')
   subparser.add_argument('--inode-warning', dest='inode_warning', metavar='RANGE', default='',
                     help='return warning if inode is outside RANGE')
   subparser.add_argument('--inode-critical', dest='inode_critical', metavar='RANGE', default='',
@@ -960,6 +969,8 @@ def main():
           args.check,
           args.size_warning,
           args.size_critical,
+          args.logical_size_warning,
+          args.logical_size_critical,
           no_perf_data=args.no_perf_data,
           inode_warning=args.inode_warning,
           inode_critical=args.inode_critical,
